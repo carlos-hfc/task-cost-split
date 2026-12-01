@@ -1,5 +1,4 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { useState } from "react"
 import { Text, View } from "react-native"
 
 import { Avatar } from "@/components/avatar"
@@ -7,11 +6,13 @@ import { Button } from "@/components/button"
 import { ExpenseStatus } from "@/components/expense-status"
 import { Loading } from "@/components/loading"
 import { SelectStatus } from "@/components/select-status"
+import { useAuthContext } from "@/contexts/auth-context"
 import { useSnackbarContext } from "@/contexts/snackbar-context"
 import { deleteExpense } from "@/http/delete-expense"
 import { GetActivityResponse } from "@/http/get-activity"
 import { getExpense, GetExpenseResponse } from "@/http/get-expense"
 import { GetUserActivitiesResponse } from "@/http/get-user-activities"
+import { GetUserResumeResponse } from "@/http/get-user-resume"
 import { toggleExpenseStatus } from "@/http/toggle-expense-status"
 import { queryClient } from "@/lib/react-query"
 import { currencyFormatter } from "@/utils/currency-formatter"
@@ -25,9 +26,8 @@ export function ExpenseDetailsSheet({
   expenseId,
   onEdit,
 }: ExpenseDetailsSheetProps) {
-  const [isOpenBottomSheet, setIsOpenBottomSheet] = useState(false)
-
   const { notify } = useSnackbarContext()
+  const { user } = useAuthContext()
 
   const { data, isLoading } = useQuery({
     queryKey: ["expenses", expenseId],
@@ -142,6 +142,37 @@ export function ExpenseDetailsSheet({
         },
       )
 
+      queryClient.setQueryData<GetUserResumeResponse>(
+        ["user-resume"],
+        updater => {
+          if (!updater) return
+
+          if (participantId !== user?.id) {
+            return updater
+          }
+
+          return {
+            ...updater,
+            paidExpensesCount:
+              paymentStatus === "paid"
+                ? updater.paidExpensesCount + 1
+                : updater.paidExpensesCount - 1,
+            expensesToPayCount:
+              paymentStatus === "paid"
+                ? updater.expensesToPayCount - 1
+                : updater.expensesToPayCount + 1,
+            amountPaidInCents:
+              paymentStatus === "pending"
+                ? updater.amountPaidInCents - amountOwedInCents
+                : updater.amountPaidInCents + amountPaidInCents,
+            amountToPayInCents:
+              paymentStatus === "pending"
+                ? updater.amountToPayInCents + amountOwedInCents
+                : updater.amountToPayInCents - amountPaidInCents,
+          }
+        },
+      )
+
       notify({
         message: "Status da despesa atualizado com sucesso!",
         type: "success",
@@ -195,6 +226,8 @@ export function ExpenseDetailsSheet({
             }
           },
         )
+
+        queryClient.invalidateQueries({ queryKey: ["user-resume"] })
 
         notify({
           message: "Despesa excluída com sucesso!",

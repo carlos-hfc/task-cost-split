@@ -21,6 +21,7 @@ import { GetActivityResponse } from "@/http/get-activity"
 import { getAllUsers } from "@/http/get-all-users"
 import { getExpense } from "@/http/get-expense"
 import { GetUserActivitiesResponse } from "@/http/get-user-activities"
+import { GetUserResumeResponse } from "@/http/get-user-resume"
 import { queryClient } from "@/lib/react-query"
 
 interface ExpenseSheetProps {
@@ -158,6 +159,19 @@ export function ExpenseSheet({ expenseId, onClose }: ExpenseSheetProps) {
 
               return item
             }),
+          }
+        },
+      )
+
+      queryClient.setQueryData<GetUserResumeResponse>(
+        ["user-resume"],
+        updater => {
+          if (!updater) return
+
+          return {
+            ...updater,
+            amountToPayInCents: updater.amountToPayInCents + data.amountInCents,
+            expensesToPayCount: updater.expensesToPayCount + 1,
           }
         },
       )

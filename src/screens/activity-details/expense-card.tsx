@@ -7,7 +7,6 @@ import { cn } from "@/utils/cn"
 import { currencyFormatter } from "@/utils/currency-formatter"
 
 interface ExpenseCardProps {
-  id: string
   name: string
   paymentStatus: ExpenseStatusType
   amountInCents: number
@@ -20,7 +19,6 @@ export function ExpenseCard({
   name,
   participants,
   paymentStatus,
-  id,
   onPress,
 }: ExpenseCardProps) {
   const amount = amountInCents / 100

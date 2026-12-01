@@ -11,6 +11,7 @@ import {
 
 import { User } from "@/@types/user"
 import { Loading } from "@/components/loading"
+import { getProfile } from "@/http/get-profile"
 import { STORAGE_USER } from "@/storage"
 
 type AuthContentType = {
@@ -50,6 +51,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }
 
   async function restoreUserSession() {
+    const loggedUser = await getProfile()
+
+    if (!loggedUser) return null
+
     const storageData = await AsyncStorage.getItem(STORAGE_USER)
 
     if (storageData) {
