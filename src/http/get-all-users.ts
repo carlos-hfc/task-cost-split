@@ -2,7 +2,7 @@ import { User } from "@/@types/user"
 import { api } from "@/lib/axios"
 
 export interface GetAllUsersResponse {
-  users: Array<User & { isInActivity: boolean }>
+  users: User[]
 }
 
 export async function getAllUsers() {

@@ -17,11 +17,11 @@ import { Select } from "@/components/select"
 import { useAuthContext } from "@/contexts/auth-context"
 import { useSnackbarContext } from "@/contexts/snackbar-context"
 import { addExpense } from "@/http/add-expense"
-import { GetActivityResponse } from "@/http/get-activity"
-import { getAllUsers } from "@/http/get-all-users"
+import { getActivity, GetActivityResponse } from "@/http/get-activity"
 import { getExpense } from "@/http/get-expense"
 import { GetUserActivitiesResponse } from "@/http/get-user-activities"
 import { GetUserResumeResponse } from "@/http/get-user-resume"
+import { updateExpense } from "@/http/update-expense"
 import { queryClient } from "@/lib/react-query"
 
 interface ExpenseSheetProps {
@@ -62,12 +62,9 @@ export function ExpenseSheet({ expenseId, onClose }: ExpenseSheetProps) {
   })
 
   const { data: participants, isLoading: isLoadingParticipants } = useQuery({
-    queryKey: ["participants"],
-    queryFn: getAllUsers,
-    select: data => ({
-      users: data.users.filter(item => item.id !== user?.id),
-    }),
-    staleTime: Infinity,
+    queryKey: ["participants-activity", activityId],
+    queryFn: () => getActivity({ activityId }),
+    select: data => data.participants.filter(item => item.id !== user?.id),
   })
 
   const { control, handleSubmit } = useForm<NewExpenseSchema>({
@@ -81,110 +78,153 @@ export function ExpenseSheet({ expenseId, onClose }: ExpenseSheetProps) {
     },
   })
 
-  const { mutateAsync: addExpenseFn, isPending } = useMutation({
-    mutationFn: addExpense,
-    onSuccess(data) {
-      onClose()
+  const { mutateAsync: addExpenseFn, isPending: isPendingAddExpense } =
+    useMutation({
+      mutationFn: addExpense,
+      onSuccess(data) {
+        onClose()
 
-      queryClient.setQueryData<GetActivityResponse>(
-        ["activities", activityId],
-        cachedData => {
-          if (!cachedData) return
+        queryClient.setQueryData<GetActivityResponse>(
+          ["activities", activityId],
+          cachedData => {
+            if (!cachedData) return
 
-          const participants = Array.from(
-            new Map(
-              [
-                ...data.participants.map(item => ({
-                  id: item.userId,
-                  name: item.userName,
-                  email: "",
-                  createdAt: new Date(),
-                })),
-                ...cachedData.participants,
-              ].map(item => [item.id, item]),
-            ).values(),
-          ).sort((a, b) => a.name.localeCompare(b.name))
-
-          return {
-            ...cachedData,
-            totalAmountInCents:
-              cachedData.totalAmountInCents + data.amountInCents,
-            participants,
-            expenses: [
-              ...cachedData.expenses,
-              {
-                ...data,
-                paymentStatus: "pending" as ExpenseStatusType,
-                participants: participants
-                  .map(item => ({
-                    ...item,
-                    paymentStatus: "pending" as ExpenseStatusType,
-                  }))
-                  .sort((a, b) => a.name.localeCompare(b.name)),
-              },
-            ],
-          }
-        },
-      )
-
-      queryClient.setQueriesData<GetUserActivitiesResponse>(
-        {
-          queryKey: ["user-activities"],
-        },
-        cachedData => {
-          if (!cachedData) return
-
-          return {
-            ...cachedData,
-            activities: cachedData.activities.map(item => {
-              if (item.id === data.activityId) {
-                const participantsAmount = new Set([
-                  item.participants,
+            const participants = Array.from(
+              new Map(
+                [
                   ...data.participants.map(item => ({
                     id: item.userId,
                     name: item.userName,
                     email: "",
                     createdAt: new Date(),
                   })),
-                ])
+                  ...cachedData.participants,
+                ].map(item => [item.id, item]),
+              ).values(),
+            ).sort((a, b) => a.name.localeCompare(b.name))
 
-                return {
-                  ...item,
-                  totalAmountInCents:
-                    item.totalAmountInCents + data.amountInCents,
-                  expensesAmount: item.expensesAmount + 1,
-                  participantsAmount: participantsAmount.size,
+            return {
+              ...cachedData,
+              totalAmountInCents:
+                cachedData.totalAmountInCents + data.amountInCents,
+              participants,
+              expenses: [
+                ...cachedData.expenses,
+                {
+                  ...data,
+                  paymentStatus: "pending" as ExpenseStatusType,
+                  participants: participants
+                    .map(item => ({
+                      ...item,
+                      paymentStatus: "pending" as ExpenseStatusType,
+                    }))
+                    .sort((a, b) => a.name.localeCompare(b.name)),
+                },
+              ],
+            }
+          },
+        )
+
+        queryClient.setQueriesData<GetUserActivitiesResponse>(
+          {
+            queryKey: ["user-activities"],
+          },
+          cachedData => {
+            if (!cachedData) return
+
+            return {
+              ...cachedData,
+              activities: cachedData.activities.map(item => {
+                if (item.id === data.activityId) {
+                  const participantsAmount = new Set([
+                    item.participants,
+                    ...data.participants.map(item => ({
+                      id: item.userId,
+                      name: item.userName,
+                      email: "",
+                      createdAt: new Date(),
+                    })),
+                  ])
+
+                  return {
+                    ...item,
+                    totalAmountInCents:
+                      item.totalAmountInCents + data.amountInCents,
+                    expensesAmount: item.expensesAmount + 1,
+                    participantsAmount: participantsAmount.size,
+                  }
                 }
-              }
 
-              return item
-            }),
-          }
-        },
-      )
+                return item
+              }),
+            }
+          },
+        )
 
-      queryClient.setQueryData<GetUserResumeResponse>(
-        ["user-resume"],
-        updater => {
-          if (!updater) return
+        queryClient.setQueryData<GetUserResumeResponse>(
+          ["user-resume"],
+          updater => {
+            if (!updater) return
 
-          return {
-            ...updater,
-            amountToPayInCents: updater.amountToPayInCents + data.amountInCents,
-            expensesToPayCount: updater.expensesToPayCount + 1,
-          }
-        },
-      )
+            return {
+              ...updater,
+              amountToPayInCents:
+                updater.amountToPayInCents + data.amountInCents,
+              expensesToPayCount: updater.expensesToPayCount + 1,
+            }
+          },
+        )
 
-      notify({
-        message: "Despesa adiciona com sucesso!",
-        type: "success",
-      })
-    },
-  })
+        notify({
+          message: "Despesa adiciona com sucesso!",
+          type: "success",
+        })
+      },
+    })
+
+  const { mutateAsync: updateExpenseFn, isPending: isPendingUpdateExpense } =
+    useMutation({
+      mutationFn: updateExpense,
+      onSuccess() {
+        onClose()
+
+        queryClient.invalidateQueries({
+          queryKey: ["activities", activityId],
+        })
+        queryClient.invalidateQueries({
+          queryKey: ["user-activities"],
+        })
+        queryClient.invalidateQueries({
+          queryKey: ["user-resume"],
+        })
+        queryClient.invalidateQueries({
+          queryKey: ["expenses", expenseId],
+        })
+
+        notify({
+          message: "Despesa atualizada com sucesso!",
+          type: "success",
+        })
+      },
+    })
 
   async function handleStoreExpense(data: NewExpenseSchema) {
-    await addExpenseFn({
+    if (expenseId) {
+      const participantsIds =
+        expense?.participants.length !== data.participantsIds.length
+          ? data.participantsIds
+          : undefined
+
+      return await updateExpenseFn({
+        ...data,
+        expenseId,
+        payerId: user?.id ?? "",
+        amountInCents: parseInt(String(data.amountInCents * 100)),
+        participantsIds,
+      })
+    }
+
+    return await addExpenseFn({
       ...data,
       activityId,
       payerId: user?.id ?? "",
@@ -193,7 +233,7 @@ export function ExpenseSheet({ expenseId, onClose }: ExpenseSheetProps) {
     })
   }
 
-  const options = participants?.users.map(user => ({
+  const options = participants?.map(user => ({
     label: user.name,
     value: user.id,
   }))
@@ -293,7 +333,7 @@ export function ExpenseSheet({ expenseId, onClose }: ExpenseSheetProps) {
       </View>
 
       <Button
-        disabled={isPending}
+        disabled={isPendingAddExpense || isPendingUpdateExpense}
         onPress={() => handleSubmit(handleStoreExpense)()}
       >
         Salvar
