@@ -18,9 +18,9 @@ import { useAuthContext } from "@/contexts/auth-context"
 import { useSnackbarContext } from "@/contexts/snackbar-context"
 import { addExpense } from "@/http/add-expense"
 import { getActivity, GetActivityResponse } from "@/http/get-activity"
+import { getAllUsers } from "@/http/get-all-users"
 import { getExpense } from "@/http/get-expense"
 import { GetUserActivitiesResponse } from "@/http/get-user-activities"
-import { GetUserResumeResponse } from "@/http/get-user-resume"
 import { updateExpense } from "@/http/update-expense"
 import { queryClient } from "@/lib/react-query"
 
@@ -59,6 +59,12 @@ export function ExpenseSheet({ expenseId, onClose }: ExpenseSheetProps) {
     queryKey: ["expenses", expenseId],
     queryFn: () => (expenseId ? getExpense({ expenseId }) : undefined),
     enabled: Boolean(expenseId),
+  })
+
+  const { data: users, isLoading: isLoadingUsers } = useQuery({
+    queryKey: ["participants"],
+    queryFn: getAllUsers,
+    select: data => data.users.filter(item => item.id !== user?.id),
   })
 
   const { data: participants, isLoading: isLoadingParticipants } = useQuery({
@@ -161,19 +167,9 @@ export function ExpenseSheet({ expenseId, onClose }: ExpenseSheetProps) {
           },
         )
 
-        queryClient.setQueryData<GetUserResumeResponse>(
-          ["user-resume"],
-          updater => {
-            if (!updater) return
-
-            return {
-              ...updater,
-              amountToPayInCents:
-                updater.amountToPayInCents + data.amountInCents,
-              expensesToPayCount: updater.expensesToPayCount + 1,
-            }
-          },
-        )
+        queryClient.invalidateQueries({
+          queryKey: ["user-resume"],
+        })
 
         notify({
           message: "Despesa adiciona com sucesso!",
@@ -233,7 +229,7 @@ export function ExpenseSheet({ expenseId, onClose }: ExpenseSheetProps) {
     })
   }
 
-  const options = participants?.map(user => ({
+  const options = (expenseId ? participants : users)?.map(user => ({
     label: user.name,
     value: user.id,
   }))
